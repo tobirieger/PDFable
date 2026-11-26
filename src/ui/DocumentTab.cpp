@@ -20,6 +20,7 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTimer>
@@ -127,7 +128,13 @@ DocumentTab::DocumentTab(std::shared_ptr<Document> doc, QWidget *parent) : QWidg
     split_->addWidget(side_);
     split_->addWidget(right);
     split_->setStretchFactor(1, 1);
-    split_->setSizes({230, 900});
+    split_->setSizes({QSettings().value("ui/sidebarWidth", 230).toInt(), 900});
+    // One sidebar width for the whole application, kept across restarts: dragged in one document it is the width
+    // for all. A sidebar dragged shut is not a width to remember.
+    connect(split_, &QSplitter::splitterMoved, this, [this] {
+        const int w = split_->sizes().value(0);
+        if (side_->isVisible() && w > 0) QSettings().setValue("ui/sidebarWidth", w);
+    });
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->addWidget(split_);
@@ -253,6 +260,20 @@ DocumentTab::DocumentTab(std::shared_ptr<Document> doc, QWidget *parent) : QWidg
     refreshSignatures();
     side_->setCurrentIndex(outline_->topLevelItemCount() ? 0 : 1);
     notes_->reload();
+}
+
+// The other open documents take the width over when they are shown next.
+void DocumentTab::showEvent(QShowEvent *e)
+{
+    QWidget::showEvent(e);
+    QTimer::singleShot(0, this, &DocumentTab::applySidebarWidth);       // once the splitter has its size
+}
+
+void DocumentTab::applySidebarWidth()
+{
+    const int w = QSettings().value("ui/sidebarWidth", 230).toInt();
+    const QList<int> now = split_->sizes();
+    if (side_->isVisible() && now.value(0) > 0 && now.value(0) != w) split_->setSizes({w, now.value(0) + now.value(1) - w});
 }
 
 void DocumentTab::watchFile()
