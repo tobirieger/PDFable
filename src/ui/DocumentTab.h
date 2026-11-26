@@ -92,6 +92,8 @@ public:
     void showNotes();
 private:
     void applySidebarWidth();
+    bool sidebarShown() const;
+    void openSidebar();
     bool rebuilding_ = false;
     QFileSystemWatcher *watcher_ = nullptr;
     QTimer reloadTimer_;

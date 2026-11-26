@@ -1067,6 +1067,7 @@ int main(int argc, char **argv)
         auto *split = one->findChild<QSplitter *>();
         split->setSizes({310, split->width() - 310});
         emit split->splitterMoved(310, 1);                   // what a drag of the handle announces
+        wait(250);                                           // saved once the drag is over
         const int wide = split->sizes().first();
         CHECK(wide > 280 && QSettings().value("ui/sidebarWidth").toInt() == wide);
         QTabWidget *docs = nullptr;
@@ -1076,9 +1077,28 @@ int main(int argc, char **argv)
         wait(100);
         DocumentTab *other = w->currentTab();
         CHECK(other != one && other->findChild<QSplitter *>()->sizes().first() == wide);
+        // dragged shut it counts as hidden: its narrowest on the way is not remembered, the lines of the notes go,
+        // and whatever opens it gives it its width back
+        auto *shut = other->findChild<QSplitter *>();
+        other->showNotes();
+        CHECK(other->view()->noteLinksVisible());
+        const int narrow = shut->widget(0)->minimumSizeHint().width();
+        shut->setSizes({narrow, shut->width() - narrow});
+        emit shut->splitterMoved(narrow, 1);
+        shut->setSizes({0, shut->width()});
+        emit shut->splitterMoved(0, 1);
+        wait(250);
+        CHECK(shut->sizes().first() == 0 && QSettings().value("ui/sidebarWidth").toInt() == wide);
+        CHECK(!other->view()->noteLinksVisible());
+        other->toggleSidebar();                              // one F4, not two
+        CHECK(shut->sizes().first() == wide);
+        shut->setSizes({0, shut->width()});
+        other->showNotes();
+        CHECK(shut->sizes().first() == wide && other->view()->noteLinksVisible());
         auto *back = other->findChild<QSplitter *>();       // and back to the default for the tests that follow
         back->setSizes({230, back->width() - 230});
         emit back->splitterMoved(230, 1);
+        wait(250);
         docs->setCurrentIndex(1 - docs->currentIndex());
         wait(100);
     }
