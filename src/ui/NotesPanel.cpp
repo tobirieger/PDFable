@@ -7,6 +7,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QTextLayout>
@@ -21,6 +22,7 @@
 using namespace ink;
 
 static const int kSide = 10;    // card margin left/right inside the panel
+static const int kLines = 20;   // room right of the cards for the lines to the markings
 static const int kGapY = 8;     // minimum gap between cards
 static const int kMaxLines = 8; // a longer note scrolls inside its card
 
@@ -481,7 +483,7 @@ qreal NotesPanel::lineYOf(const MarkupNote &n)
 void NotesPanel::relayout()
 {
     placed_.clear();
-    const int w = qMax(60, width() - 2 * kSide);
+    const int w = qMax(60, width() - kSide - kLines);
     QWidget *vp = view_->viewport();
     struct Item { qreal y; NoteCard *c; };
     QVector<Item> items;
@@ -666,15 +668,37 @@ void NotesPanel::paintEvent(QPaintEvent *)
                                     : tr("No notes in this part of the document."));
         return;
     }
-    // continue the line from the page: right edge at the marking's height, then to the card
+    // Continue the line from the page: in at the right edge at the marking's height, then to the card. Where cards
+    // had to give way, their lines run up or down beside them, each in a lane of its own: lines that share a
+    // stretch never lie on one another, and with the lanes in this order they never cross either.
+    const int n = placed_.size();
+    const auto cardY = [this](int i) { return placed_[i].second->y() + 14.0; };
+    const auto bend = [&](int i) { const qreal d = cardY(i) - placed_[i].first; return std::abs(d) < 1 ? 0 : d > 0 ? 1 : -1; };
+    QVector<qreal> laneX(n);
+    for (int i = 0; i < n;) {
+        int j = i + 1;      // i..j-1: bent the same way, each sharing a stretch with the one before
+        while (j < n && bend(i) && bend(j) == bend(i) &&
+               (bend(i) > 0 ? placed_[j].first < cardY(j - 1) + 3 : cardY(j) < placed_[j - 1].first + 3))
+            ++j;
+        const qreal left = placed_[i].second->geometry().right() + 1, room = width() - left;
+        const qreal gap = qMin(4.0, room / (j - i + 1)), first = left + (room - (j - i - 1) * gap) / 2;
+        for (int k = i; k < j; ++k) laneX[k] = first + (bend(i) > 0 ? k - i : j - 1 - k) * gap;
+        i = j;
+    }
+    p.setBrush(Qt::NoBrush);
     for (bool lit : {false, true})       // the coloured lines of lit notes on top
-        for (const auto &pc : std::as_const(placed_)) {
-            NoteCard *c = pc.second;
+        for (int i = 0; i < n; ++i) {
+            NoteCard *c = placed_[i].second;
             if (c->isLit() != lit) continue;
             p.setPen(QPen(lit ? noteLineColor(c->note().color) : kIdleLine, 1.2));
-            qreal y = pc.first, cy = c->y() + 14, right = width();
-            QPointF elbow(right - kSide / 2.0, y);
-            p.drawLine(QPointF(right, y), elbow);
-            p.drawLine(elbow, QPointF(c->geometry().right() + 1, cy));
+            const qreal y = placed_[i].first, cy = cardY(i), x = laneX[i], from = c->geometry().right() + 1;
+            const qreal r = qMin(3.0, std::abs(cy - y) / 2) * (cy > y ? 1 : -1), rx = std::abs(r);        // rounded corners
+            QPainterPath path(QPointF(width(), y));
+            path.lineTo(x + rx, y);
+            path.quadTo(x, y, x, y + r);
+            path.lineTo(x, cy - r);
+            path.quadTo(x, cy, x - rx, cy);
+            path.lineTo(from, cy);
+            p.drawPath(path);
         }
 }
