@@ -1302,14 +1302,18 @@ int main(int argc, char **argv)
                 CHECK(n1->isEditing() && n1->findChild<QPlainTextEdit *>()->hasFocus() && !n2->isEditing());
                 QApplication::sendEvent(n1->findChild<QPlainTextEdit *>(), &esc);
                 wait(100);
-                // Del removes the selected note, not its marking, and the next note becomes the selected one
+                // Del removes the selected note, not its marking; no other note is selected for it, the page stays
+                // where it is and has the keyboard again
                 QApplication::sendEvent(n1, &click);
+                wait(300);
+                const int stays = nv->verticalScrollBar()->value();
                 QKeyEvent remove(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
                 QApplication::sendEvent(np, &remove);
                 wait(400);
                 bool marked = false;
                 for (const AnnotInfo &a : nd->annots(1)) marked = marked || a.id == id;
-                CHECK(np->noteCount() == 1 && !np->card(id) && marked && n2->isLit());
+                CHECK(np->noteCount() == 1 && !np->card(id) && marked);
+                CHECK(!n2->isLit() && nv->hasFocus() && nv->verticalScrollBar()->value() == stays);
                 nd->undo();
                 wait(400);
                 CHECK(np->noteCount() == 2 && np->card(id));

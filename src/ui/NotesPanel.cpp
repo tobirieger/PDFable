@@ -597,12 +597,8 @@ void NotesPanel::keyPressEvent(QKeyEvent *e)
         return;
     case Qt::Key_Delete:        // not Backspace: too easily pressed in the belief of being in a text field
         if (at >= 0) {
-            const int next = at + 1 < order.size() ? at + 1 : at - 1;
             cards_.value(order[at].id)->removeNote();
-            if (next >= 0) {        // stay among the notes
-                goTo(order[next], false);
-                setFocus();
-            }
+            view_->setFocus();      // no other note is selected for it and the page stays where it is: its keys again
         }
         return;
     case Qt::Key_Escape: view_->setFocus(); return;
