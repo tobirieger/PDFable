@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QCursor>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
@@ -300,7 +301,10 @@ NotesPanel::NotesPanel(std::shared_ptr<Document> doc, PdfView *view, QWidget *pa
             it.key()->move(kSide, int(std::lround(it->first + (it->second - it->first) * v.toDouble())));
         update();       // the lines to the cards
     });
-    connect(slide_, &QVariantAnimation::finished, this, [this] { sliding_.clear(); });
+    connect(slide_, &QVariantAnimation::finished, this, [this] {
+        sliding_.clear();
+        updateHovered();
+    });
     connect(view_, &PdfView::viewChanged, this, &NotesPanel::relayout);
     for (QToolButton **hint : {&above_, &below_}) {
         auto *b = *hint = new QToolButton(this);
@@ -543,7 +547,7 @@ void NotesPanel::relayout()
         slide_->stop();
         slide_->setDuration(ms);
         slide_->start();
-    }
+    } else if (sliding_.isEmpty()) updateHovered();
     showHint(above_, true, nAbove, aboveId_);
     showHint(below_, false, nBelow, belowId_);
     updateLinks();
@@ -632,6 +636,20 @@ void NotesPanel::updateLinks()
     }
     view_->setNoteLinks(links + lit);
     view_->setNoteLinksVisible(active_ && isVisible());
+}
+
+// A card that moves away from under a pointer at rest is not told that the pointer left it, nor the one that
+// arrives that it came: look which card the pointer is on now.
+void NotesPanel::updateHovered()
+{
+    if (!underMouse()) return;      // on the page, or elsewhere: then it is not ours to say
+    const QPoint at = mapFromGlobal(QCursor::pos());
+    int id = 0;
+    for (auto it = cards_.cbegin(); it != cards_.cend(); ++it)
+        if (it.value()->isVisible() && it.value()->geometry().contains(at)) id = it.key();
+    if (id == hoveredId_) return;
+    hoveredId_ = id;
+    updateLit();
 }
 
 void NotesPanel::updateLit()

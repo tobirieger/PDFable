@@ -30,6 +30,7 @@
 #include <QMenu>
 #include <QToolBar>
 #include <QMenuBar>
+#include <QCursor>
 #include <QTabWidget>
 #include <QTabletEvent>
 #include <QToolButton>
@@ -1366,6 +1367,33 @@ int main(int argc, char **argv)
             CHECK(walked == stacked && stacked.indexOf(left) + 1 == stacked.indexOf(right));
             nv->testPointer(0, off, -1, 37000);
             nv->testPointer(2, off, -1, 37010);
+            wait(300);
+            // the pointer rests on a card while the arrow keys rearrange the cards: lit is the card it is on now, not
+            // the one that moved away from under it
+            {
+                NoteCard *under = np->card(left);
+                const QPoint at = under->geometry().center();
+                QCursor::setPos(np->mapToGlobal(at));
+                np->setAttribute(Qt::WA_UnderMouse);
+                QEnterEvent enter(under->rect().center(), at, np->mapToGlobal(at));
+                QApplication::sendEvent(under, &enter);
+                bool lit = under->isLit(), movedAway = false, right_ = true;
+                np->setFocus();
+                for (int i = 0; i < 4; ++i) {
+                    QApplication::sendEvent(np, &down);
+                    wait(300);
+                    for (int n : {id, id2, left, right})       // lit: the selected card and the one the pointer is on
+                        if (np->card(n)->isLit() != (n == stacked[i] || np->card(n)->geometry().contains(at))) right_ = false;
+                    if (!under->geometry().contains(at)) movedAway = true;
+                }
+                std::printf("     pointer at rest: lit at first %d, its card moved away %d, lit cards right %d\n", lit, movedAway, right_);
+                CHECK(QCursor::pos() == np->mapToGlobal(at) && lit && movedAway && right_);
+                np->setAttribute(Qt::WA_UnderMouse, false);
+                QEvent leave(QEvent::Leave);
+                for (int n : {id, id2, left, right}) QApplication::sendEvent(np->card(n), &leave);
+            }
+            nv->testPointer(0, off, -1, 37100);
+            nv->testPointer(2, off, -1, 37110);
             nd->removeAnnots(1, {left, right});
             wait(400);
         }
