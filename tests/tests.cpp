@@ -30,6 +30,7 @@
 #include <QMenu>
 #include <QToolBar>
 #include <QMenuBar>
+#include <QCursor>
 #include <QTabWidget>
 #include <QTabletEvent>
 #include <QToolButton>
@@ -1301,14 +1302,18 @@ int main(int argc, char **argv)
                 CHECK(n1->isEditing() && n1->findChild<QPlainTextEdit *>()->hasFocus() && !n2->isEditing());
                 QApplication::sendEvent(n1->findChild<QPlainTextEdit *>(), &esc);
                 wait(100);
-                // Del removes the selected note, not its marking, and the next note becomes the selected one
+                // Del removes the selected note, not its marking; no other note is selected for it, the page stays
+                // where it is and has the keyboard again
                 QApplication::sendEvent(n1, &click);
+                wait(300);
+                const int stays = nv->verticalScrollBar()->value();
                 QKeyEvent remove(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
                 QApplication::sendEvent(np, &remove);
                 wait(400);
                 bool marked = false;
                 for (const AnnotInfo &a : nd->annots(1)) marked = marked || a.id == id;
-                CHECK(np->noteCount() == 1 && !np->card(id) && marked && n2->isLit());
+                CHECK(np->noteCount() == 1 && !np->card(id) && marked);
+                CHECK(!n2->isLit() && nv->hasFocus() && nv->verticalScrollBar()->value() == stays);
                 nd->undo();
                 wait(400);
                 CHECK(np->noteCount() == 2 && np->card(id));
@@ -1366,6 +1371,33 @@ int main(int argc, char **argv)
             CHECK(walked == stacked && stacked.indexOf(left) + 1 == stacked.indexOf(right));
             nv->testPointer(0, off, -1, 37000);
             nv->testPointer(2, off, -1, 37010);
+            wait(300);
+            // the pointer rests on a card while the arrow keys rearrange the cards: lit is the card it is on now, not
+            // the one that moved away from under it
+            {
+                NoteCard *under = np->card(left);
+                const QPoint at = under->geometry().center();
+                QCursor::setPos(np->mapToGlobal(at));
+                np->setAttribute(Qt::WA_UnderMouse);
+                QEnterEvent enter(under->rect().center(), at, np->mapToGlobal(at));
+                QApplication::sendEvent(under, &enter);
+                bool lit = under->isLit(), movedAway = false, right_ = true;
+                np->setFocus();
+                for (int i = 0; i < 4; ++i) {
+                    QApplication::sendEvent(np, &down);
+                    wait(300);
+                    for (int n : {id, id2, left, right})       // lit: the selected card and the one the pointer is on
+                        if (np->card(n)->isLit() != (n == stacked[i] || np->card(n)->geometry().contains(at))) right_ = false;
+                    if (!under->geometry().contains(at)) movedAway = true;
+                }
+                std::printf("     pointer at rest: lit at first %d, its card moved away %d, lit cards right %d\n", lit, movedAway, right_);
+                CHECK(QCursor::pos() == np->mapToGlobal(at) && lit && movedAway && right_);
+                np->setAttribute(Qt::WA_UnderMouse, false);
+                QEvent leave(QEvent::Leave);
+                for (int n : {id, id2, left, right}) QApplication::sendEvent(np->card(n), &leave);
+            }
+            nv->testPointer(0, off, -1, 37100);
+            nv->testPointer(2, off, -1, 37110);
             nd->removeAnnots(1, {left, right});
             wait(400);
         }

@@ -79,6 +79,7 @@ private:
     void goTo(const ink::MarkupNote &n, bool always);    // select a note, and bring its marking into view
     void updateLinks();
     void updateLit();                    // after the hovered or the selected note changed
+    void updateHovered();                // after the cards moved under a pointer at rest
     QPointF anchorOf(const ink::MarkupNote &n) const;
     qreal lineYOf(const ink::MarkupNote &n);
     void showHint(QToolButton *hint, bool up, int count, int id);
