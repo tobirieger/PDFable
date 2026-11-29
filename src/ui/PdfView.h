@@ -103,6 +103,7 @@ public:
     static bool noteAfterMarking();
     void setNoteLinks(const QVector<NoteLink> &links) { noteLinks_ = links; viewport()->update(); }
     void setNoteLinksVisible(bool on) { if (on != noteLinksVisible_) { noteLinksVisible_ = on; viewport()->update(); } }
+    bool noteLinksVisible() const { return noteLinksVisible_; }
     void deleteSelectedAnnot();
     void selectAnnot(int page, int id);          // from outside, e.g. the Notes sidebar; unknown id = none
 

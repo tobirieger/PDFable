@@ -20,6 +20,7 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTimer>
@@ -127,7 +128,21 @@ DocumentTab::DocumentTab(std::shared_ptr<Document> doc, QWidget *parent) : QWidg
     split_->addWidget(side_);
     split_->addWidget(right);
     split_->setStretchFactor(1, 1);
-    split_->setSizes({230, 900});
+    split_->setSizes({QSettings().value("ui/sidebarWidth", 230).toInt(), 900});
+    // One sidebar width for the whole application, kept across restarts: dragged in one document it is the width
+    // for all. It is saved when the drag ends, and only if it ends on a width: dragged shut, the sidebar passes its
+    // narrowest on the way, which nobody wants back. The handle does not say when it is let go, so we look.
+    auto *dragEnd = new QTimer(this);
+    dragEnd->setInterval(100);
+    connect(dragEnd, &QTimer::timeout, this, [this, dragEnd] {
+        if (QApplication::mouseButtons() != Qt::NoButton) return;
+        dragEnd->stop();
+        if (sidebarShown()) QSettings().setValue("ui/sidebarWidth", split_->sizes().value(0));
+    });
+    connect(split_, &QSplitter::splitterMoved, this, [this, dragEnd] {
+        updateNotesActive();        // dragged shut or open again
+        dragEnd->start();
+    });
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->addWidget(split_);
@@ -253,6 +268,20 @@ DocumentTab::DocumentTab(std::shared_ptr<Document> doc, QWidget *parent) : QWidg
     refreshSignatures();
     side_->setCurrentIndex(outline_->topLevelItemCount() ? 0 : 1);
     notes_->reload();
+}
+
+// The other open documents take the width over when they are shown next.
+void DocumentTab::showEvent(QShowEvent *e)
+{
+    QWidget::showEvent(e);
+    QTimer::singleShot(0, this, &DocumentTab::applySidebarWidth);       // once the splitter has its size
+}
+
+void DocumentTab::applySidebarWidth()
+{
+    const int w = QSettings().value("ui/sidebarWidth", 230).toInt();
+    const QList<int> now = split_->sizes();
+    if (sidebarShown() && now.value(0) != w) split_->setSizes({w, now.value(0) + now.value(1) - w});
 }
 
 void DocumentTab::watchFile()
@@ -555,24 +584,37 @@ void DocumentTab::showSearch()
     searchEdit_->selectAll();
 }
 
+// Dragged shut, the sidebar is still "visible" to Qt, at no width: for us it is hidden like after F4.
+bool DocumentTab::sidebarShown() const { return side_->isVisible() && split_->sizes().value(0) > 0; }
+
+void DocumentTab::openSidebar()
+{
+    side_->show();
+    const QList<int> now = split_->sizes();
+    if (now.value(0) > 0) return;
+    const int w = QSettings().value("ui/sidebarWidth", 230).toInt();
+    split_->setSizes({w, now.value(0) + now.value(1) - w});
+}
+
 void DocumentTab::toggleSidebar()
 {
-    side_->setVisible(!side_->isVisible());
+    if (sidebarShown()) side_->hide();
+    else openSidebar();
     updateNotesActive();
 }
 
-void DocumentTab::updateNotesActive() { notes_->setActive(side_->isVisible() && side_->currentWidget() == notes_); }
+void DocumentTab::updateNotesActive() { notes_->setActive(sidebarShown() && side_->currentWidget() == notes_); }
 
 void DocumentTab::showNotes()
 {
-    side_->show();
+    openSidebar();
     side_->setCurrentWidget(notes_);
     updateNotesActive();
 }
 
 void DocumentTab::showSignatures()
 {
-    side_->show();
+    openSidebar();
     if (side_->indexOf(sigPanel_) >= 0) side_->setCurrentWidget(sigPanel_);
 }
 

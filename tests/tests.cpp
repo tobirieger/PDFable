@@ -26,12 +26,13 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QSettings>
 #include <QMenu>
 #include <QToolBar>
 #include <QMenuBar>
 #include <QTabWidget>
 #include <QTabletEvent>
+#include <QSettings>
+#include <QSplitter>
 #include <QToolButton>
 #include <QToolTip>
 #include <QTreeWidget>
@@ -1059,6 +1060,48 @@ int main(int argc, char **argv)
     CHECK(stackNotes({10, 20, 200}, {50, 50, 50}, 8, 1) == QVector<qreal>({-38, 20, 200}));
     CHECK(stackNotes({10, 20, 30}, {50, 50, 50}, 8, 2) == QVector<qreal>({-86, -28, 30}));
     CHECK(stackNotes({10, 100, 300}, {50, 50, 50}, 8, 2) == QVector<qreal>({10, 100, 300}));         // nothing in the way
+
+    // one sidebar width for all documents: dragged in one, the other has it when it is shown, and it is remembered
+    {
+        DocumentTab *one = w->currentTab();
+        auto *split = one->findChild<QSplitter *>();
+        split->setSizes({310, split->width() - 310});
+        emit split->splitterMoved(310, 1);                   // what a drag of the handle announces
+        wait(250);                                           // saved once the drag is over
+        const int wide = split->sizes().first();
+        CHECK(wide > 280 && QSettings().value("ui/sidebarWidth").toInt() == wide);
+        QTabWidget *docs = nullptr;
+        for (QTabWidget *tw : w->findChildren<QTabWidget *>())
+            if (qobject_cast<DocumentTab *>(tw->widget(0))) docs = tw;
+        docs->setCurrentIndex(1 - docs->currentIndex());
+        wait(100);
+        DocumentTab *other = w->currentTab();
+        CHECK(other != one && other->findChild<QSplitter *>()->sizes().first() == wide);
+        // dragged shut it counts as hidden: its narrowest on the way is not remembered, the lines of the notes go,
+        // and whatever opens it gives it its width back
+        auto *shut = other->findChild<QSplitter *>();
+        other->showNotes();
+        CHECK(other->view()->noteLinksVisible());
+        const int narrow = shut->widget(0)->minimumSizeHint().width();
+        shut->setSizes({narrow, shut->width() - narrow});
+        emit shut->splitterMoved(narrow, 1);
+        shut->setSizes({0, shut->width()});
+        emit shut->splitterMoved(0, 1);
+        wait(250);
+        CHECK(shut->sizes().first() == 0 && QSettings().value("ui/sidebarWidth").toInt() == wide);
+        CHECK(!other->view()->noteLinksVisible());
+        other->toggleSidebar();                              // one F4, not two
+        CHECK(shut->sizes().first() == wide);
+        shut->setSizes({0, shut->width()});
+        other->showNotes();
+        CHECK(shut->sizes().first() == wide && other->view()->noteLinksVisible());
+        auto *back = other->findChild<QSplitter *>();       // and back to the default for the tests that follow
+        back->setSizes({230, back->width() - 230});
+        emit back->splitterMoved(230, 1);
+        wait(250);
+        docs->setCurrentIndex(1 - docs->currentIndex());
+        wait(100);
+    }
 
     // notes on markings: highlight -> note editor opens in the Notes tab -> typed text is stored
     {

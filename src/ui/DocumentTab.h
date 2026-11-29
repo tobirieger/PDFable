@@ -64,6 +64,7 @@ signals:
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
     qreal wheelRest_ = 0;     // fractions of a pixel left over from touchpad scrolling in the Pages list
+    void showEvent(QShowEvent *e) override;
 private:
     void rebuildOutline();
     void rebuildPages();
@@ -90,6 +91,9 @@ public:
     NotesPanel *notesPanel() const { return notes_; }
     void showNotes();
 private:
+    void applySidebarWidth();
+    bool sidebarShown() const;
+    void openSidebar();
     bool rebuilding_ = false;
     QFileSystemWatcher *watcher_ = nullptr;
     QTimer reloadTimer_;
